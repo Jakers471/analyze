@@ -1,0 +1,1512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Risk Management Simulation - Trade by Trade</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: #0a0a0f;
+            color: #e0e0e0;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+            padding: 10px 20px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.4rem;
+            margin-bottom: 5px;
+            background: linear-gradient(90deg, #4ade80, #22d3ee, #f97316, #ef4444);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 12px;
+            font-size: 0.8rem;
+        }
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            gap: 15px;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .chart-section {
+            background: #12121a;
+            border-radius: 12px;
+            padding: 20px;
+            border: 1px solid #1e1e2e;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            order: 2;
+        }
+
+        .chart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .chart-title {
+            font-size: 1.1rem;
+            color: #888;
+        }
+
+        .trade-counter {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #fff;
+        }
+
+        .trade-counter span {
+            color: #4ade80;
+        }
+
+        #chart {
+            width: 100%;
+            flex: 1;
+            min-height: 300px;
+            background: #0a0a0f;
+            border-radius: 8px;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            height: 100%;
+            overflow: hidden;
+            order: 1;
+        }
+
+        .sidebar-controls {
+            flex-shrink: 0;
+            padding-bottom: 12px;
+        }
+
+        .sidebar-scroll {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 5px;
+        }
+
+        .sidebar-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .sidebar-scroll::-webkit-scrollbar-track {
+            background: #0a0a0f;
+            border-radius: 3px;
+        }
+
+        .sidebar-scroll::-webkit-scrollbar-thumb {
+            background: #2a2a3e;
+            border-radius: 3px;
+        }
+
+        .sidebar-scroll::-webkit-scrollbar-thumb:hover {
+            background: #3a3a4e;
+        }
+
+        .account-card {
+            background: #12121a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            border: 1px solid #1e1e2e;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .account-card.blown-up {
+            border-color: #ef4444;
+            background: linear-gradient(135deg, #12121a, #1a0a0a);
+        }
+
+        .account-card.blown-up::after {
+            content: 'BLOWN UP';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(-15deg);
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: rgba(239, 68, 68, 0.3);
+            pointer-events: none;
+        }
+
+        .account-card.blown-up .balance {
+            color: #ef4444 !important;
+            text-decoration: line-through;
+        }
+
+        .kelly-warning {
+            display: none;
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: #ef4444;
+            color: #fff;
+            margin-left: 8px;
+        }
+
+        .account-card.over-kelly .kelly-warning {
+            display: inline;
+        }
+
+        .account-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 4px;
+        }
+
+        .account-name {
+            font-weight: bold;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+        }
+
+        .account-name.pro { color: #4ade80; }
+        .account-name.aggro { color: #22d3ee; }
+        .account-name.gambler { color: #f97316; }
+        .account-name.degen { color: #ef4444; }
+
+        .risk-badge {
+            font-size: 0.7rem;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #1e1e2e;
+        }
+
+        .balance {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 4px;
+        }
+
+        .balance.pro { color: #4ade80; }
+        .balance.aggro { color: #22d3ee; }
+        .balance.gambler { color: #f97316; }
+        .balance.degen { color: #ef4444; }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3px 8px;
+            font-size: 0.75rem;
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px solid #1e1e2e;
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            color: #888;
+        }
+
+        .stat-item .value {
+            color: #ccc;
+            font-weight: 600;
+        }
+
+        .stat-item .value.negative {
+            color: #ef4444;
+        }
+
+        .stat-item .value.positive {
+            color: #4ade80;
+        }
+
+        .controls {
+            background: #12121a;
+            border-radius: 10px;
+            padding: 12px;
+            border: 1px solid #1e1e2e;
+        }
+
+        .controls-title {
+            font-size: 0.75rem;
+            color: #666;
+            margin-bottom: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 8px;
+            border: none;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #4ade80, #22c55e);
+            color: #000;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(74, 222, 128, 0.3);
+        }
+
+        .btn-secondary {
+            background: #1e1e2e;
+            color: #fff;
+        }
+
+        .btn-secondary:hover {
+            background: #2a2a3e;
+        }
+
+        .slider-row {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .slider-group {
+            margin-bottom: 10px;
+        }
+
+        .slider-group.compact {
+            flex: 1;
+            margin-bottom: 0;
+        }
+
+        .slider-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.68rem;
+            color: #666;
+            margin-bottom: 3px;
+        }
+
+        .slider-label .value {
+            color: #4ade80;
+            font-weight: bold;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            height: 6px;
+            border-radius: 3px;
+            background: #1e1e2e;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background: #4ade80;
+            cursor: pointer;
+        }
+
+        .presets {
+            display: flex;
+            gap: 4px;
+            margin-bottom: 8px;
+            flex-wrap: wrap;
+        }
+
+        .preset-btn {
+            padding: 4px 8px;
+            border: 1px solid #2a2a3e;
+            border-radius: 4px;
+            background: #1e1e2e;
+            color: #999;
+            font-size: 0.65rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .preset-btn:hover {
+            border-color: #4ade80;
+            color: #4ade80;
+        }
+
+        .preset-btn.active {
+            border-color: #4ade80;
+            background: rgba(74, 222, 128, 0.1);
+            color: #4ade80;
+        }
+
+        .info-panel {
+            background: #12121a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            border: 1px solid #1e1e2e;
+        }
+
+        .info-title {
+            font-size: 0.75rem;
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        .kelly-display {
+            text-align: center;
+            padding: 8px;
+            background: #0a0a0f;
+            border-radius: 6px;
+            margin-bottom: 8px;
+        }
+
+        .kelly-value {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #4ade80;
+        }
+
+        .kelly-label {
+            font-size: 0.65rem;
+            color: #666;
+        }
+
+        .ev-display {
+            display: flex;
+            justify-content: space-around;
+            text-align: center;
+            padding: 6px;
+            background: #0a0a0f;
+            border-radius: 6px;
+        }
+
+        .ev-item .value {
+            font-size: 0.95rem;
+            font-weight: bold;
+        }
+
+        .ev-item .label {
+            font-size: 0.6rem;
+            color: #666;
+        }
+
+        .streak-display {
+            background: #12121a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            border: 1px solid #1e1e2e;
+        }
+
+        .streak-title {
+            font-size: 0.75rem;
+            color: #666;
+            margin-bottom: 8px;
+        }
+
+        .streak-bars {
+            display: flex;
+            gap: 3px;
+            height: 30px;
+            align-items: flex-end;
+        }
+
+        .streak-bar {
+            flex: 1;
+            min-width: 8px;
+            max-width: 20px;
+            border-radius: 2px 2px 0 0;
+            transition: height 0.2s ease;
+        }
+
+        .streak-bar.win { background: #4ade80; }
+        .streak-bar.loss { background: #ef4444; }
+
+        .streak-stats {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 8px;
+            font-size: 0.75rem;
+            color: #666;
+        }
+
+        .streak-stats .value {
+            font-weight: bold;
+        }
+
+        .streak-stats .value.win { color: #4ade80; }
+        .streak-stats .value.loss { color: #ef4444; }
+
+        .streak-alert {
+            margin-top: 10px;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            text-align: center;
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .streak-alert.show {
+            display: block;
+        }
+
+        .streak-alert.losing {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #ef4444;
+        }
+
+        .streak-alert.winning {
+            background: rgba(74, 222, 128, 0.15);
+            border: 1px solid rgba(74, 222, 128, 0.4);
+            color: #4ade80;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .insight-panel {
+            background: linear-gradient(135deg, #12121a, #1a1a2e);
+            border-radius: 10px;
+            padding: 10px 12px;
+            border: 1px solid #2a2a4e;
+        }
+
+        .insight-title {
+            font-size: 0.7rem;
+            color: #4ade80;
+            margin-bottom: 8px;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .insight-content {
+            font-size: 0.72rem;
+            color: #aaa;
+            line-height: 1.4;
+        }
+
+        .insight-content strong {
+            color: #fff;
+        }
+
+        .insight-content .highlight {
+            color: #4ade80;
+            font-weight: bold;
+        }
+
+        .insight-content .warning {
+            color: #f97316;
+        }
+
+        .insight-content .danger {
+            color: #ef4444;
+        }
+
+        .current-trade {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 30px 60px;
+            border-radius: 12px;
+            font-size: 2rem;
+            font-weight: bold;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.15s ease;
+            z-index: 100;
+        }
+
+        .current-trade.win {
+            background: rgba(74, 222, 128, 0.2);
+            border: 2px solid #4ade80;
+            color: #4ade80;
+        }
+
+        .current-trade.loss {
+            background: rgba(239, 68, 68, 0.2);
+            border: 2px solid #ef4444;
+            color: #ef4444;
+        }
+
+        .current-trade.show {
+            opacity: 1;
+        }
+
+        .legend {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.8rem;
+        }
+
+        .toggle-item {
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 6px;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+
+        .toggle-item:hover {
+            background: #1e1e2e;
+        }
+
+        .toggle-item input[type="checkbox"] {
+            display: none;
+        }
+
+        .toggle-item.disabled {
+            opacity: 0.3;
+        }
+
+        .toggle-item.disabled .legend-dot {
+            background: #444 !important;
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .legend-dot.pro { background: #4ade80; }
+        .legend-dot.aggro { background: #22d3ee; }
+        .legend-dot.gambler { background: #f97316; }
+        .legend-dot.degen { background: #ef4444; }
+
+        .danger-zone {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: 8px;
+            padding: 10px;
+            margin-top: 10px;
+            font-size: 0.75rem;
+            color: #ef4444;
+            text-align: center;
+            display: none;
+        }
+
+        .danger-zone.show {
+            display: block;
+        }
+
+        @media (max-width: 1200px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+            .sidebar {
+                display: grid;
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .controls, .info-panel, .streak-display {
+                grid-column: span 2;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .sidebar {
+                grid-template-columns: 1fr;
+            }
+            .controls, .info-panel, .streak-display {
+                grid-column: span 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Position Sizing: The Difference Between Wealth & Ruin</h1>
+        <p class="subtitle">Same edge. Same trades. Different outcomes. Watch how risk management determines your fate.</p>
+
+        <div class="main-grid">
+            <div class="chart-section">
+                <div class="chart-header">
+                    <div class="chart-title">Equity Curves - Trade by Trade</div>
+                    <div class="trade-counter">Trade <span id="tradeNum">0</span> / <span id="totalTrades">200</span></div>
+                </div>
+                <canvas id="chart"></canvas>
+                <div class="legend">
+                    <label class="legend-item toggle-item"><input type="checkbox" class="account-toggle" data-account="pro" checked><div class="legend-dot pro"></div> Conservative (2%)</label>
+                    <label class="legend-item toggle-item"><input type="checkbox" class="account-toggle" data-account="aggro" checked><div class="legend-dot aggro"></div> Aggressive (5%)</label>
+                    <label class="legend-item toggle-item"><input type="checkbox" class="account-toggle" data-account="gambler" checked><div class="legend-dot gambler"></div> Gambler (10%)</label>
+                    <label class="legend-item toggle-item"><input type="checkbox" class="account-toggle" data-account="degen" checked><div class="legend-dot degen"></div> Degen (20%)</label>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="sidebar-controls">
+                    <div class="controls">
+                        <div class="controls-title">
+                            CONTROLS
+                            <span style="font-size: 0.7rem; color: #444;">Space = Play/Pause, R = Reset</span>
+                        </div>
+
+                        <div class="presets">
+                            <button class="preset-btn" data-preset="realistic">Realistic Edge</button>
+                            <button class="preset-btn" data-preset="coinflip">Coin Flip</button>
+                            <button class="preset-btn" data-preset="sniper">Sniper (Low WR)</button>
+                            <button class="preset-btn active" data-preset="custom">Custom</button>
+                        </div>
+
+                        <div class="btn-row">
+                            <button class="btn btn-primary" id="playBtn">START</button>
+                            <button class="btn btn-secondary" id="resetBtn">RESET</button>
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-group compact">
+                                <div class="slider-label">
+                                    <span>Speed</span>
+                                    <span class="value" id="speedValue">80ms</span>
+                                </div>
+                                <input type="range" id="speedSlider" min="10" max="500" value="80">
+                            </div>
+                            <div class="slider-group compact">
+                                <div class="slider-label">
+                                    <span>Trades</span>
+                                    <span class="value" id="tradesValue">200</span>
+                                </div>
+                                <input type="range" id="tradesSlider" min="50" max="500" value="200">
+                            </div>
+                        </div>
+
+                        <div class="slider-row">
+                            <div class="slider-group compact">
+                                <div class="slider-label">
+                                    <span>Win Rate</span>
+                                    <span class="value" id="winRateValue">45%</span>
+                                </div>
+                                <input type="range" id="winRateSlider" min="30" max="70" value="45">
+                            </div>
+                            <div class="slider-group compact">
+                                <div class="slider-label">
+                                    <span>R:R</span>
+                                    <span class="value" id="rrValue">1:1.5</span>
+                                </div>
+                                <input type="range" id="rrSlider" min="10" max="40" value="15">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sidebar-scroll">
+                <div class="account-card" id="card-pro">
+                    <div class="account-header">
+                        <div class="account-name pro">CONSERVATIVE <span class="kelly-warning">OVER KELLY</span></div>
+                        <div class="risk-badge">2% Risk</div>
+                    </div>
+                    <div class="balance pro" id="balance-pro">$10,000</div>
+                    <div class="stats-grid">
+                        <div class="stat-item"><span>Return</span><span class="value" id="return-pro">0%</span></div>
+                        <div class="stat-item"><span>Max DD</span><span class="value" id="dd-pro">0%</span></div>
+                        <div class="stat-item"><span>Kelly Ratio</span><span class="value" id="kelly-ratio-pro">--</span></div>
+                        <div class="stat-item"><span>To Recover</span><span class="value" id="recover-pro">0%</span></div>
+                    </div>
+                </div>
+
+                <div class="account-card" id="card-aggro">
+                    <div class="account-header">
+                        <div class="account-name aggro">AGGRESSIVE <span class="kelly-warning">OVER KELLY</span></div>
+                        <div class="risk-badge">5% Risk</div>
+                    </div>
+                    <div class="balance aggro" id="balance-aggro">$10,000</div>
+                    <div class="stats-grid">
+                        <div class="stat-item"><span>Return</span><span class="value" id="return-aggro">0%</span></div>
+                        <div class="stat-item"><span>Max DD</span><span class="value" id="dd-aggro">0%</span></div>
+                        <div class="stat-item"><span>Kelly Ratio</span><span class="value" id="kelly-ratio-aggro">--</span></div>
+                        <div class="stat-item"><span>To Recover</span><span class="value" id="recover-aggro">0%</span></div>
+                    </div>
+                </div>
+
+                <div class="account-card" id="card-gambler">
+                    <div class="account-header">
+                        <div class="account-name gambler">GAMBLER <span class="kelly-warning">OVER KELLY</span></div>
+                        <div class="risk-badge">10% Risk</div>
+                    </div>
+                    <div class="balance gambler" id="balance-gambler">$10,000</div>
+                    <div class="stats-grid">
+                        <div class="stat-item"><span>Return</span><span class="value" id="return-gambler">0%</span></div>
+                        <div class="stat-item"><span>Max DD</span><span class="value" id="dd-gambler">0%</span></div>
+                        <div class="stat-item"><span>Kelly Ratio</span><span class="value" id="kelly-ratio-gambler">--</span></div>
+                        <div class="stat-item"><span>To Recover</span><span class="value" id="recover-gambler">0%</span></div>
+                    </div>
+                </div>
+
+                <div class="account-card" id="card-degen">
+                    <div class="account-header">
+                        <div class="account-name degen">DEGEN <span class="kelly-warning">OVER KELLY</span></div>
+                        <div class="risk-badge">20% Risk</div>
+                    </div>
+                    <div class="balance degen" id="balance-degen">$10,000</div>
+                    <div class="stats-grid">
+                        <div class="stat-item"><span>Return</span><span class="value" id="return-degen">0%</span></div>
+                        <div class="stat-item"><span>Max DD</span><span class="value" id="dd-degen">0%</span></div>
+                        <div class="stat-item"><span>Kelly Ratio</span><span class="value" id="kelly-ratio-degen">--</span></div>
+                        <div class="stat-item"><span>To Recover</span><span class="value" id="recover-degen">0%</span></div>
+                    </div>
+                </div>
+
+                <div class="info-panel">
+                    <div class="info-title">KELLY CRITERION</div>
+                    <div class="kelly-display">
+                        <div class="kelly-value" id="kellyValue">8.3%</div>
+                        <div class="kelly-label">Optimal Position Size</div>
+                    </div>
+                    <div class="ev-display">
+                        <div class="ev-item">
+                            <div class="value" style="color: #4ade80;" id="evValue">+0.13R</div>
+                            <div class="label">Expected Value</div>
+                        </div>
+                        <div class="ev-item">
+                            <div class="value" style="color: #22d3ee;" id="winRateVal">45%</div>
+                            <div class="label">Win Rate</div>
+                        </div>
+                        <div class="ev-item">
+                            <div class="value" style="color: #f97316;" id="rrVal">1:1.5</div>
+                            <div class="label">R:R</div>
+                        </div>
+                    </div>
+                    <div class="danger-zone" id="dangerZone">
+                        Negative or zero edge! All strategies will lose over time.
+                    </div>
+                </div>
+
+                <div class="streak-display">
+                    <div class="streak-title">LAST 20 TRADES</div>
+                    <div class="streak-bars" id="streakBars"></div>
+                    <div class="streak-stats">
+                        <div>Current Streak: <span class="value" id="currentStreak">-</span></div>
+                        <div>Worst Losing: <span class="value loss" id="worstStreak">0</span></div>
+                    </div>
+                    <div class="streak-alert" id="streakAlert"></div>
+                </div>
+
+                <div class="insight-panel" id="insightPanel">
+                    <div class="insight-title">WHAT THIS SHOWS</div>
+                    <div class="insight-content" id="insightContent">
+                        Select a preset or adjust parameters to see insights about risk management.
+                    </div>
+                </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="current-trade" id="tradeFlash">WIN</div>
+
+    <script>
+        // Configuration
+        const CONFIG = {
+            startingCapital: 10000,
+            blowUpThreshold: 100, // Account considered blown at $100
+            accounts: {
+                pro: { name: 'Conservative', risk: 0.02, color: '#4ade80' },
+                aggro: { name: 'Aggressive', risk: 0.05, color: '#22d3ee' },
+                gambler: { name: 'Gambler', risk: 0.10, color: '#f97316' },
+                degen: { name: 'Degen', risk: 0.20, color: '#ef4444' }
+            }
+        };
+
+        // Presets with insights
+        const PRESETS = {
+            realistic: {
+                winRate: 45,
+                rr: 15,
+                name: 'Realistic Edge',
+                insight: `<strong>Realistic Trading Edge</strong><br><br>
+                    Most profitable traders win only <span class="warning">40-50%</span> of their trades.
+                    The key is <span class="highlight">risk:reward ratio</span> - losing small, winning big.<br><br>
+                    <strong>Watch for:</strong> Even with an edge, <span class="danger">5+ loss streaks are NORMAL</span>.
+                    The Degen (20% risk) can't survive these streaks. Conservative (2%) barely notices them.<br><br>
+                    <strong>Kelly says:</strong> Optimal bet is ~8%. Anything above = gambling with math against you.`
+            },
+            coinflip: {
+                winRate: 50,
+                rr: 12,
+                name: 'Coin Flip',
+                insight: `<strong>The Coin Flip Test</strong><br><br>
+                    50% win rate with only <span class="warning">1.2:1 reward</span> = razor thin edge (+0.10R per trade).<br><br>
+                    <strong>This reveals:</strong> When edge is small, <span class="danger">position sizing is EVERYTHING</span>.
+                    The Degen will likely blow up just from normal variance - not from being wrong, but from <span class="danger">betting too big</span>.<br><br>
+                    <strong>Losing streaks:</strong> With 50% win rate, expect 6-7 loss streaks in 200 trades.
+                    At 20% risk, 5 losses = <span class="danger">-67% drawdown</span>. At 2% risk = only -10%.<br><br>
+                    <strong>The lesson:</strong> You can have an edge and STILL go broke.`
+            },
+            sniper: {
+                winRate: 35,
+                rr: 30,
+                name: 'Sniper',
+                insight: `<strong>The Sniper Strategy</strong><br><br>
+                    Low win rate (<span class="danger">35%</span>) but massive payoff (<span class="highlight">3:1 R:R</span>).
+                    Think trend following or breakout trading.<br><br>
+                    <strong>Psychological trap:</strong> You'll lose <span class="danger">6-10 trades in a row</span> REGULARLY.
+                    Most traders abandon this strategy during drawdowns - right before it pays off.<br><br>
+                    <strong>Watch the Degen:</strong> At 20% risk, a 7-loss streak = <span class="danger">-79% drawdown</span>.
+                    They blow up waiting for winners. Conservative survives with -13%.<br><br>
+                    <strong>Patience pays:</strong> Same edge, different survival rates.`
+            },
+            custom: {
+                winRate: 45,
+                rr: 15,
+                name: 'Custom',
+                insight: `<strong>Custom Parameters</strong><br><br>
+                    Adjust <span class="highlight">Win Rate</span> and <span class="highlight">R:R Ratio</span> to model your own strategy.<br><br>
+                    <strong>Kelly Criterion</strong> shows optimal position size. Betting MORE than Kelly = <span class="danger">negative expected growth</span> over time.<br><br>
+                    <strong>Key metrics to watch:</strong><br>
+                    • <span class="highlight">EV (Expected Value)</span> - Your edge per trade<br>
+                    • <span class="warning">Max Drawdown</span> - Worst peak-to-trough decline<br>
+                    • <span class="danger">To Recover %</span> - How much gain needed to get back to peak<br><br>
+                    50% loss needs 100% gain to recover. 80% loss needs 400%.`
+            }
+        };
+
+        // State
+        let state = {
+            isRunning: false,
+            currentTrade: 0,
+            totalTrades: 200,
+            winRate: 0.45,
+            riskReward: 1.5,
+            speed: 80,
+            trades: [],
+            recentTrades: [],
+            currentStreak: 0,
+            currentStreakType: null,
+            worstLosingStreak: 0,
+            equityCurves: {
+                pro: [CONFIG.startingCapital],
+                aggro: [CONFIG.startingCapital],
+                gambler: [CONFIG.startingCapital],
+                degen: [CONFIG.startingCapital]
+            },
+            maxEquity: {
+                pro: CONFIG.startingCapital,
+                aggro: CONFIG.startingCapital,
+                gambler: CONFIG.startingCapital,
+                degen: CONFIG.startingCapital
+            },
+            maxDrawdown: {
+                pro: 0,
+                aggro: 0,
+                gambler: 0,
+                degen: 0
+            },
+            blownUp: {
+                pro: false,
+                aggro: false,
+                gambler: false,
+                degen: false
+            },
+            enabled: {
+                pro: true,
+                aggro: true,
+                gambler: true,
+                degen: true
+            },
+            intervalId: null
+        };
+
+        // DOM Elements
+        const canvas = document.getElementById('chart');
+        const ctx = canvas.getContext('2d');
+        const playBtn = document.getElementById('playBtn');
+        const resetBtn = document.getElementById('resetBtn');
+        const speedSlider = document.getElementById('speedSlider');
+        const tradesSlider = document.getElementById('tradesSlider');
+        const winRateSlider = document.getElementById('winRateSlider');
+        const rrSlider = document.getElementById('rrSlider');
+        const tradeFlash = document.getElementById('tradeFlash');
+
+        // Calculate Kelly Criterion
+        function calculateKelly() {
+            // Kelly = p - q/b where p=win rate, q=loss rate, b=win/loss ratio
+            const p = state.winRate;
+            const q = 1 - p;
+            const b = state.riskReward;
+            const kelly = p - (q / b);
+            return Math.max(0, kelly);
+        }
+
+        // Calculate Expected Value per trade
+        function calculateEV() {
+            const p = state.winRate;
+            const q = 1 - p;
+            const b = state.riskReward;
+            return (p * b) - q;
+        }
+
+        // Update Kelly and EV displays
+        function updateKellyDisplay() {
+            const kelly = calculateKelly();
+            const ev = calculateEV();
+
+            document.getElementById('kellyValue').textContent = (kelly * 100).toFixed(1) + '%';
+            document.getElementById('evValue').textContent = (ev >= 0 ? '+' : '') + ev.toFixed(2) + 'R';
+            document.getElementById('winRateVal').textContent = Math.round(state.winRate * 100) + '%';
+            document.getElementById('rrVal').textContent = '1:' + state.riskReward.toFixed(1);
+
+            // Update danger zone
+            const dangerZone = document.getElementById('dangerZone');
+            if (ev <= 0) {
+                dangerZone.classList.add('show');
+                document.getElementById('evValue').style.color = '#ef4444';
+            } else {
+                dangerZone.classList.remove('show');
+                document.getElementById('evValue').style.color = '#4ade80';
+            }
+
+            // Update Kelly warnings on account cards
+            Object.keys(CONFIG.accounts).forEach(key => {
+                const card = document.getElementById(`card-${key}`);
+                const ratio = CONFIG.accounts[key].risk / kelly;
+                const ratioEl = document.getElementById(`kelly-ratio-${key}`);
+
+                if (kelly > 0) {
+                    ratioEl.textContent = ratio.toFixed(1) + 'x';
+                    if (ratio > 1) {
+                        card.classList.add('over-kelly');
+                        ratioEl.classList.add('negative');
+                        ratioEl.classList.remove('positive');
+                    } else {
+                        card.classList.remove('over-kelly');
+                        ratioEl.classList.remove('negative');
+                        ratioEl.classList.add('positive');
+                    }
+                } else {
+                    ratioEl.textContent = '∞';
+                    card.classList.add('over-kelly');
+                    ratioEl.classList.add('negative');
+                }
+            });
+        }
+
+        // Initialize canvas
+        function initCanvas() {
+            canvas.width = canvas.offsetWidth * 2;
+            canvas.height = canvas.offsetHeight * 2;
+            ctx.scale(2, 2);
+        }
+
+        // Generate trade sequence
+        function generateTrades() {
+            state.trades = [];
+            for (let i = 0; i < state.totalTrades; i++) {
+                state.trades.push(Math.random() < state.winRate);
+            }
+        }
+
+        // Process a single trade
+        function processTrade(tradeIndex) {
+            const isWin = state.trades[tradeIndex];
+
+            // Track streak
+            if (state.currentStreakType === null) {
+                state.currentStreakType = isWin;
+                state.currentStreak = 1;
+            } else if (state.currentStreakType === isWin) {
+                state.currentStreak++;
+            } else {
+                state.currentStreakType = isWin;
+                state.currentStreak = 1;
+            }
+
+            // Track worst losing streak
+            if (!isWin && state.currentStreak > state.worstLosingStreak) {
+                state.worstLosingStreak = state.currentStreak;
+            }
+
+            // Track recent trades
+            state.recentTrades.push(isWin);
+            if (state.recentTrades.length > 20) {
+                state.recentTrades.shift();
+            }
+
+            Object.keys(CONFIG.accounts).forEach(key => {
+                if (state.blownUp[key]) return;
+
+                const currentEquity = state.equityCurves[key][state.equityCurves[key].length - 1];
+                const riskAmount = currentEquity * CONFIG.accounts[key].risk;
+
+                let newEquity;
+                if (isWin) {
+                    newEquity = currentEquity + (riskAmount * state.riskReward);
+                } else {
+                    newEquity = currentEquity - riskAmount;
+                }
+
+                // Check for blown up
+                if (newEquity < CONFIG.blowUpThreshold) {
+                    newEquity = 0;
+                    state.blownUp[key] = true;
+                }
+
+                state.equityCurves[key].push(newEquity);
+
+                // Track max equity and drawdown
+                if (newEquity > state.maxEquity[key]) {
+                    state.maxEquity[key] = newEquity;
+                }
+                const currentDD = (state.maxEquity[key] - newEquity) / state.maxEquity[key];
+                if (currentDD > state.maxDrawdown[key]) {
+                    state.maxDrawdown[key] = currentDD;
+                }
+            });
+
+            return isWin;
+        }
+
+        // Update UI
+        function updateUI() {
+            document.getElementById('tradeNum').textContent = state.currentTrade;
+
+            Object.keys(CONFIG.accounts).forEach(key => {
+                const equity = state.equityCurves[key][state.equityCurves[key].length - 1];
+                const returnPct = ((equity - CONFIG.startingCapital) / CONFIG.startingCapital * 100);
+                const currentDD = state.maxEquity[key] > 0
+                    ? (state.maxEquity[key] - equity) / state.maxEquity[key]
+                    : 0;
+                const toRecover = currentDD > 0 ? (currentDD / (1 - currentDD)) * 100 : 0;
+
+                document.getElementById(`balance-${key}`).textContent = '$' + Math.round(equity).toLocaleString();
+
+                const returnEl = document.getElementById(`return-${key}`);
+                returnEl.textContent = (returnPct >= 0 ? '+' : '') + returnPct.toFixed(1) + '%';
+                returnEl.classList.toggle('negative', returnPct < 0);
+                returnEl.classList.toggle('positive', returnPct > 0);
+
+                document.getElementById(`dd-${key}`).textContent = '-' + (state.maxDrawdown[key] * 100).toFixed(1) + '%';
+
+                const recoverEl = document.getElementById(`recover-${key}`);
+                recoverEl.textContent = toRecover > 0 ? '+' + toRecover.toFixed(0) + '%' : '0%';
+                recoverEl.classList.toggle('negative', toRecover > 50);
+
+                document.getElementById(`card-${key}`).classList.toggle('blown-up', state.blownUp[key]);
+            });
+
+            // Update streak display
+            updateStreakDisplay();
+        }
+
+        // Update streak bars
+        function updateStreakDisplay() {
+            const streakBars = document.getElementById('streakBars');
+            streakBars.innerHTML = '';
+
+            state.recentTrades.forEach((isWin, i) => {
+                const bar = document.createElement('div');
+                bar.className = `streak-bar ${isWin ? 'win' : 'loss'}`;
+                const height = 10 + (i / state.recentTrades.length) * 20;
+                bar.style.height = height + 'px';
+                streakBars.appendChild(bar);
+            });
+
+            // Current streak
+            const currentStreakEl = document.getElementById('currentStreak');
+            if (state.currentStreak > 0) {
+                currentStreakEl.textContent = state.currentStreak + (state.currentStreakType ? 'W' : 'L');
+                currentStreakEl.className = 'value ' + (state.currentStreakType ? 'win' : 'loss');
+            } else {
+                currentStreakEl.textContent = '-';
+                currentStreakEl.className = 'value';
+            }
+
+            document.getElementById('worstStreak').textContent = state.worstLosingStreak;
+
+            // Streak alerts
+            const streakAlert = document.getElementById('streakAlert');
+            if (!state.currentStreakType && state.currentStreak >= 4) {
+                // Losing streak
+                const degenDD = (1 - Math.pow(0.8, state.currentStreak)) * 100;
+                const proDD = (1 - Math.pow(0.98, state.currentStreak)) * 100;
+                streakAlert.className = 'streak-alert losing show';
+                streakAlert.innerHTML = `${state.currentStreak} LOSSES IN A ROW! Degen: -${degenDD.toFixed(0)}% | Pro: -${proDD.toFixed(0)}%`;
+            } else if (state.currentStreakType && state.currentStreak >= 4) {
+                // Winning streak
+                const degenGain = (Math.pow(1 + 0.2 * state.riskReward, state.currentStreak) - 1) * 100;
+                const proGain = (Math.pow(1 + 0.02 * state.riskReward, state.currentStreak) - 1) * 100;
+                streakAlert.className = 'streak-alert winning show';
+                streakAlert.innerHTML = `${state.currentStreak} WINS IN A ROW! Degen: +${degenGain.toFixed(0)}% | Pro: +${proGain.toFixed(0)}%`;
+            } else {
+                streakAlert.className = 'streak-alert';
+            }
+        }
+
+        // Show trade flash
+        function showTradeFlash(isWin) {
+            const rr = state.riskReward.toFixed(1);
+            tradeFlash.textContent = isWin ? `WIN +${rr}R` : 'LOSS -1R';
+            tradeFlash.className = `current-trade ${isWin ? 'win' : 'loss'} show`;
+            setTimeout(() => {
+                tradeFlash.classList.remove('show');
+            }, Math.min(state.speed * 0.8, 200));
+        }
+
+        // Draw chart
+        function drawChart() {
+            const width = canvas.offsetWidth;
+            const height = canvas.offsetHeight;
+            const padding = { top: 20, right: 20, bottom: 30, left: 70 };
+            const chartWidth = width - padding.left - padding.right;
+            const chartHeight = height - padding.top - padding.bottom;
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Find min/max values (only for enabled accounts)
+            let maxVal = CONFIG.startingCapital;
+            let minVal = CONFIG.startingCapital;
+            Object.keys(state.equityCurves).forEach(key => {
+                if (!state.enabled[key]) return;
+                state.equityCurves[key].forEach(val => {
+                    if (val > maxVal) maxVal = val;
+                    if (val < minVal && val > 0) minVal = val;
+                });
+            });
+
+            // Handle all blown up case
+            if (minVal === CONFIG.startingCapital && maxVal === CONFIG.startingCapital) {
+                minVal = 0;
+            }
+
+            // Add padding to range
+            const range = maxVal - minVal || CONFIG.startingCapital;
+            maxVal += range * 0.1;
+            minVal = Math.max(0, minVal - range * 0.1);
+
+            // Draw grid lines
+            ctx.strokeStyle = '#1e1e2e';
+            ctx.lineWidth = 1;
+
+            const numHLines = 5;
+            for (let i = 0; i <= numHLines; i++) {
+                const y = padding.top + (chartHeight / numHLines) * i;
+                ctx.beginPath();
+                ctx.moveTo(padding.left, y);
+                ctx.lineTo(width - padding.right, y);
+                ctx.stroke();
+
+                const value = maxVal - ((maxVal - minVal) / numHLines) * i;
+                ctx.fillStyle = '#666';
+                ctx.font = '11px Segoe UI';
+                ctx.textAlign = 'right';
+                ctx.fillText('$' + Math.round(value).toLocaleString(), padding.left - 10, y + 4);
+            }
+
+            // Starting capital line
+            const startY = padding.top + chartHeight * (1 - (CONFIG.startingCapital - minVal) / (maxVal - minVal));
+            ctx.strokeStyle = '#333';
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(padding.left, startY);
+            ctx.lineTo(width - padding.right, startY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw equity curves
+            const xStep = chartWidth / Math.max(state.totalTrades, 1);
+
+            // Draw in reverse order so green is on top
+            const drawOrder = ['degen', 'gambler', 'aggro', 'pro'];
+
+            drawOrder.forEach(key => {
+                if (!state.enabled[key]) return; // Skip disabled accounts
+                const curve = state.equityCurves[key];
+                const color = CONFIG.accounts[key].color;
+
+                ctx.strokeStyle = color;
+                ctx.lineWidth = key === 'pro' ? 3 : 2;
+                ctx.beginPath();
+
+                curve.forEach((val, i) => {
+                    const x = padding.left + i * xStep;
+                    const y = padding.top + chartHeight * (1 - (Math.max(val, 0) - minVal) / (maxVal - minVal));
+
+                    if (i === 0) {
+                        ctx.moveTo(x, y);
+                    } else {
+                        ctx.lineTo(x, y);
+                    }
+                });
+
+                ctx.stroke();
+
+                // Draw endpoint dot
+                if (curve.length > 1) {
+                    const lastVal = curve[curve.length - 1];
+                    const lastX = padding.left + (curve.length - 1) * xStep;
+                    const lastY = padding.top + chartHeight * (1 - (Math.max(lastVal, 0) - minVal) / (maxVal - minVal));
+
+                    ctx.beginPath();
+                    ctx.arc(lastX, lastY, key === 'pro' ? 6 : 4, 0, Math.PI * 2);
+                    ctx.fillStyle = color;
+                    ctx.fill();
+
+                    // Draw glow for pro
+                    if (key === 'pro' && !state.blownUp[key]) {
+                        ctx.beginPath();
+                        ctx.arc(lastX, lastY, 10, 0, Math.PI * 2);
+                        ctx.fillStyle = color + '33';
+                        ctx.fill();
+                    }
+                }
+            });
+
+            // X-axis labels
+            ctx.fillStyle = '#666';
+            ctx.font = '11px Segoe UI';
+            ctx.textAlign = 'center';
+            const xLabels = [0, Math.round(state.totalTrades / 4), Math.round(state.totalTrades / 2), Math.round(state.totalTrades * 3/4), state.totalTrades];
+            xLabels.forEach(trade => {
+                const x = padding.left + (trade / state.totalTrades) * chartWidth;
+                ctx.fillText(trade.toString(), x, height - 10);
+            });
+        }
+
+        // Run simulation step
+        function runStep() {
+            if (state.currentTrade >= state.totalTrades) {
+                stopSimulation();
+                return;
+            }
+
+            const isWin = processTrade(state.currentTrade);
+            state.currentTrade++;
+
+            showTradeFlash(isWin);
+            updateUI();
+            drawChart();
+        }
+
+        // Start simulation
+        function startSimulation() {
+            if (state.currentTrade >= state.totalTrades) {
+                resetSimulation();
+            }
+
+            state.isRunning = true;
+            playBtn.textContent = 'PAUSE';
+            state.intervalId = setInterval(runStep, state.speed);
+        }
+
+        // Stop simulation
+        function stopSimulation() {
+            state.isRunning = false;
+            playBtn.textContent = state.currentTrade >= state.totalTrades ? 'RESTART' : 'RESUME';
+            if (state.intervalId) {
+                clearInterval(state.intervalId);
+                state.intervalId = null;
+            }
+        }
+
+        // Reset simulation
+        function resetSimulation() {
+            stopSimulation();
+            state.currentTrade = 0;
+            state.recentTrades = [];
+            state.currentStreak = 0;
+            state.currentStreakType = null;
+            state.worstLosingStreak = 0;
+            state.equityCurves = {
+                pro: [CONFIG.startingCapital],
+                aggro: [CONFIG.startingCapital],
+                gambler: [CONFIG.startingCapital],
+                degen: [CONFIG.startingCapital]
+            };
+            state.maxEquity = {
+                pro: CONFIG.startingCapital,
+                aggro: CONFIG.startingCapital,
+                gambler: CONFIG.startingCapital,
+                degen: CONFIG.startingCapital
+            };
+            state.maxDrawdown = {
+                pro: 0,
+                aggro: 0,
+                gambler: 0,
+                degen: 0
+            };
+            state.blownUp = {
+                pro: false,
+                aggro: false,
+                gambler: false,
+                degen: false
+            };
+
+            generateTrades();
+            updateUI();
+            updateKellyDisplay();
+            drawChart();
+            playBtn.textContent = 'START';
+        }
+
+        // Apply preset
+        function applyPreset(presetName) {
+            const preset = PRESETS[presetName];
+            if (!preset) return;
+
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.preset === presetName);
+            });
+
+            if (presetName !== 'custom') {
+                winRateSlider.value = preset.winRate;
+                rrSlider.value = preset.rr;
+                state.winRate = preset.winRate / 100;
+                state.riskReward = preset.rr / 10;
+
+                document.getElementById('winRateValue').textContent = preset.winRate + '%';
+                document.getElementById('rrValue').textContent = '1:' + (preset.rr / 10).toFixed(1);
+            }
+
+            // Update insight panel
+            document.getElementById('insightContent').innerHTML = preset.insight;
+
+            state.currentPreset = presetName;
+            resetSimulation();
+        }
+
+        // Event listeners
+        playBtn.addEventListener('click', () => {
+            if (state.isRunning) {
+                stopSimulation();
+            } else {
+                startSimulation();
+            }
+        });
+
+        resetBtn.addEventListener('click', resetSimulation);
+
+        speedSlider.addEventListener('input', (e) => {
+            state.speed = parseInt(e.target.value);
+            document.getElementById('speedValue').textContent = state.speed + 'ms';
+
+            if (state.isRunning) {
+                clearInterval(state.intervalId);
+                state.intervalId = setInterval(runStep, state.speed);
+            }
+        });
+
+        tradesSlider.addEventListener('input', (e) => {
+            state.totalTrades = parseInt(e.target.value);
+            document.getElementById('tradesValue').textContent = state.totalTrades;
+            document.getElementById('totalTrades').textContent = state.totalTrades;
+            resetSimulation();
+        });
+
+        winRateSlider.addEventListener('input', (e) => {
+            state.winRate = parseInt(e.target.value) / 100;
+            document.getElementById('winRateValue').textContent = e.target.value + '%';
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.preset === 'custom');
+            });
+            updateKellyDisplay();
+            resetSimulation();
+        });
+
+        rrSlider.addEventListener('input', (e) => {
+            state.riskReward = parseInt(e.target.value) / 10;
+            document.getElementById('rrValue').textContent = '1:' + state.riskReward.toFixed(1);
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.preset === 'custom');
+            });
+            updateKellyDisplay();
+            resetSimulation();
+        });
+
+        // Preset buttons
+        document.querySelectorAll('.preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+        });
+
+        // Account toggles
+        document.querySelectorAll('.account-toggle').forEach(toggle => {
+            toggle.addEventListener('change', (e) => {
+                const account = e.target.dataset.account;
+                state.enabled[account] = e.target.checked;
+
+                // Update toggle visual
+                const label = e.target.closest('.toggle-item');
+                label.classList.toggle('disabled', !e.target.checked);
+
+                // Update card visibility
+                const card = document.getElementById(`card-${account}`);
+                card.style.display = e.target.checked ? 'block' : 'none';
+
+                drawChart();
+            });
+        });
+
+        // Window resize handler
+        window.addEventListener('resize', () => {
+            initCanvas();
+            drawChart();
+        });
+
+        // Initialize
+        initCanvas();
+        generateTrades();
+        updateUI();
+        updateKellyDisplay();
+        drawChart();
+
+        // Set initial insight
+        document.getElementById('insightContent').innerHTML = PRESETS.custom.insight;
+
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                playBtn.click();
+            } else if (e.code === 'KeyR') {
+                resetBtn.click();
+            }
+        });
+    </script>
+</body>
+</html>
